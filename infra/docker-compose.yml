@@ -1,0 +1,52 @@
+# Локальный запуск со сборкой образов из исходников:
+#   cd infra && docker compose up --build
+# Перед запуском скопируйте .env.example в .env в корне проекта.
+name: foodgram
+
+volumes:
+  pg_data:
+  static:
+  media:
+  frontend_build:
+
+services:
+  db:
+    image: postgres:13
+    env_file: ../.env
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ../backend
+    env_file: ../.env
+    volumes:
+      - static:/app/collected_static
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ../frontend
+    command: cp -r /app/build/. /frontend_build/
+    volumes:
+      - frontend_build:/frontend_build
+
+  nginx:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    ports:
+      - "80:80"
+    volumes:
+      - static:/backend_static
+      - media:/media
+      - frontend_build:/frontend_build
+    depends_on:
+      - backend
+      - frontend
